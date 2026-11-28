@@ -79,3 +79,7 @@ app.include_router(analytics_router)
 from app.api.knowledge import router as knowledge_router
 
 app.include_router(knowledge_router)
+
+from app.api.workflow import router as workflow_router
+
+app.include_router(workflow_router)
