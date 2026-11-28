@@ -1,4 +1,6 @@
 "use client";
+import ReactMarkdown from "react-markdown";
+
 
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -29,7 +31,7 @@ export default function Home() {
     {
       role: "assistant",
       content:
-        "Willkommen bei SupportOps AI! Die API-Verbindung ist unser aktueller Meilenstein. Gemini und die Agents folgen später.",
+        "Willkommen bei SupportOps AI! Unser Analytics Agent kann bereits PostgreSQL-Daten analysieren. Weitere Agents folgen.",
     },
   ]);
 
@@ -199,7 +201,21 @@ export default function Home() {
                   <p className="mb-1 text-xs font-semibold opacity-70">
                     {message.role === "user" ? "You" : "SupportOps AI"}
                   </p>
-                  <p className="whitespace-pre-wrap">{message.content}</p>
+                  <ReactMarkdown
+  components={{
+    p: ({ children }) => (
+      <p className="whitespace-pre-wrap">{children}</p>
+    ),
+    ul: ({ children }) => (
+      <ul className="list-disc space-y-1 pl-5">{children}</ul>
+    ),
+    strong: ({ children }) => (
+      <strong className="font-semibold">{children}</strong>
+    ),
+  }}
+>
+  {message.content}
+</ReactMarkdown>
                 </div>
               </div>
             ))}
