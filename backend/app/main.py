@@ -75,3 +75,7 @@ async def chat(request: ChatRequest):
 
 app.include_router(orders_router)
 app.include_router(analytics_router)
+
+from app.api.knowledge import router as knowledge_router
+
+app.include_router(knowledge_router)
