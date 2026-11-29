@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 
 import httpx
 
@@ -14,6 +15,7 @@ def post(endpoint, payload):
     response = httpx.post(
         f"{API}{endpoint}",
         json=payload,
+        headers={"Authorization": f"Bearer {os.environ['SUPPORTOPS_API_TOKEN']}"},
         timeout=180,
     )
 

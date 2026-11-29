@@ -1,0 +1,14 @@
+# Backend uses the repository root as its build context for knowledge_base/.
+**
+!backend/
+!backend/Dockerfile
+!backend/requirements.txt
+!backend/app/
+!backend/app/**
+!backend/scripts/
+!backend/scripts/**
+!knowledge_base/
+!knowledge_base/**
+**/__pycache__/
+**/*.pyc
+**/.env*

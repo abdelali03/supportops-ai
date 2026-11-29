@@ -7,7 +7,7 @@ import ReactMarkdown from "react-markdown";
 import { AgentTrace } from "../components/AgentTrace";
 import { EmailApproval } from "../components/EmailApproval";
 import { ReturnsChart } from "../components/ReturnsChart";
-import { API_URL, postWorkflow } from "../lib/api";
+import { API_URL, getWorkflow, postWorkflow, setApiToken } from "../lib/api";
 import type { WorkflowResponse } from "../lib/workflow";
 
 
@@ -41,6 +41,12 @@ function getStatusLabel(status: WorkflowResponse["status"]) {
       return "Entwurf freigegeben";
     case "rejected":
       return "Entwurf abgelehnt";
+    case "failed":
+      return "Fehlgeschlagen";
+    case "unsupported":
+      return "Nicht unterstützt";
+    case "running":
+      return "In Bearbeitung";
     default:
       return "Abgeschlossen";
   }
@@ -48,6 +54,8 @@ function getStatusLabel(status: WorkflowResponse["status"]) {
 
 
 export default function Home() {
+  const [token, setToken] = useState("");
+  const [restoreId, setRestoreId] = useState("");
   const [messages, setMessages] = useState<ChatEntry[]>(
     INITIAL_MESSAGES
   );
@@ -66,7 +74,7 @@ export default function Home() {
   useEffect(() => {
     let active = true;
 
-    fetch(`${API_URL}/health`, { cache: "no-store" })
+    fetch(`${API_URL}/ready`, { cache: "no-store" })
       .then((response) => {
         if (!response.ok) {
           throw new Error("Health check failed");
@@ -75,7 +83,7 @@ export default function Home() {
       })
       .then((data) => {
         if (active) {
-          setApiStatus(data.status === "ok" ? "online" : "offline");
+          setApiStatus(data.status === "ready" ? "online" : "offline");
         }
       })
       .catch(() => {
@@ -88,6 +96,20 @@ export default function Home() {
       active = false;
     };
   }, []);
+
+  async function restoreWorkflow() {
+    if (loading || !restoreId.trim()) return;
+    setLoading(true);
+    setError("");
+    try {
+      const workflow = await getWorkflow(restoreId.trim());
+      setMessages((previous) => [...previous, { id: crypto.randomUUID(), role: "assistant", content: workflow.reply || "Workflow wiederhergestellt.", workflow }]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Workflow nicht verfügbar");
+    } finally {
+      setLoading(false);
+    }
+  }
 
 
   async function handleSubmit(
@@ -215,6 +237,19 @@ export default function Home() {
             Spezialagenten
           </h2>
 
+          <div className="mb-6 space-y-3">
+            <label className="block text-xs text-slate-400" htmlFor="api-token">API-Zugangstoken</label>
+            <input id="api-token" type="password" autoComplete="off" value={token}
+              onChange={(event) => { setToken(event.target.value); setApiToken(event.target.value); }}
+              className="w-full rounded border border-white/10 bg-slate-950 p-2 text-sm" />
+            <p className="text-xs text-slate-500">Nur für diese Sitzung gespeichert.</p>
+            <label className="block text-xs text-slate-400" htmlFor="restore-thread">Workflow-ID wiederherstellen</label>
+            <input id="restore-thread" value={restoreId} onChange={(event) => setRestoreId(event.target.value)}
+              className="w-full rounded border border-white/10 bg-slate-950 p-2 text-sm" />
+            <button type="button" disabled={loading || !token.trim() || !restoreId.trim()} onClick={() => void restoreWorkflow()}
+              className="text-sm text-cyan-300 disabled:opacity-50">Workflow laden</button>
+          </div>
+
           <div className="space-y-3">
             {[
               {
@@ -334,6 +369,8 @@ export default function Home() {
                         )}
 
                         <AgentTrace
+                          threadId={workflow.thread_id}
+                          status={workflow.status}
                           agents={workflow.agents_used}
                           tools={workflow.tools_used}
                           sources={workflow.sources}
@@ -412,7 +449,7 @@ export default function Home() {
             <div className="mt-3 flex justify-end">
               <button
                 type="submit"
-                disabled={loading || input.trim().length < 3}
+                disabled={loading || !token.trim() || input.trim().length < 3}
                 className="rounded-lg bg-cyan-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading ? "Verarbeite..." : "Workflow starten"}

@@ -25,6 +25,9 @@ export const workflowResponseSchema = z.object({
     "pending_approval",
     "approved",
     "rejected",
+    "running",
+    "failed",
+    "unsupported",
   ]),
   reply: z.string(),
   agents_used: z.array(z.string()),
@@ -39,3 +42,27 @@ export type EmailDraft = z.infer<typeof emailDraftSchema>;
 export type WorkflowResponse = z.infer<
   typeof workflowResponseSchema
 >;
+
+export const traceEventSchema = z.object({
+  event_id: z.string(),
+  sequence: z.number(),
+  workflow_id: z.string(),
+  thread_id: z.string(),
+  request_id: z.string().nullable(),
+  event_type: z.string(),
+  agent: z.string().nullable(),
+  node: z.string().nullable(),
+  tool: z.string().nullable(),
+  timestamp: z.string(),
+  duration_ms: z.number().nullable(),
+  status: z.string().nullable(),
+  metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+});
+
+export const traceResponseSchema = z.object({
+  thread_id: z.string(),
+  events: z.array(traceEventSchema),
+  next_cursor: z.number(),
+});
+
+export type TraceEvent = z.infer<typeof traceEventSchema>;

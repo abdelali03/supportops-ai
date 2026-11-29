@@ -1,6 +1,6 @@
+from app.schemas.workflow import ChartData, ChartPoint, EmailDraft
 from functools import lru_cache
 
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
@@ -9,8 +9,10 @@ from app.agents.knowledge_agent import ask_knowledge_agent
 from app.agents.email_agent import draft_email
 from app.agents.supervisor import plan_request
 from app.graph.state import SupportState
+from app.observability import emit, traced_agent
 
 
+@traced_agent("supervisor")
 async def planner_node(state: SupportState) -> dict:
     plan = await plan_request(state["user_request"])
 
@@ -20,7 +22,7 @@ async def planner_node(state: SupportState) -> dict:
     }
 
 
-def router_node(state: SupportState) -> dict:
+async def router_node(state: SupportState) -> dict:
     index = state["task_index"]
     tasks = state["tasks"]
 
@@ -30,25 +32,46 @@ def router_node(state: SupportState) -> dict:
         else "finish"
     )
 
+    await emit("routing_decision", next_agent=next_agent, task_index=index)
     return {"next_agent": next_agent}
 
 
+@traced_agent("analytics")
 async def analytics_node(state: SupportState) -> dict:
     task = state["tasks"][state["task_index"]]
     result = await ask_analytics_agent(task["instruction"])
 
-    return {
+    updates = {
         "results": state["results"] + [{
             "agent": "analytics",
             "reply": result["reply"],
         }],
         "agents_used": state["agents_used"] + ["analytics"],
-        "tools_used": (
-            state["tools_used"] + result["tools_used"]
-        ),
+        "tools_used": state["tools_used"] + result["tools_used"],
     }
 
+    statistics = result.get("analytics_data")
 
+    if statistics is not None:
+        chart = ChartData(
+            title=f"Rückgaben der letzten {statistics['days']} Tage",
+            days=statistics["days"],
+            total=statistics["total_returns"],
+            points=[
+                ChartPoint(
+                    label=item["reason"],
+                    value=item["count"],
+                )
+                for item in statistics["breakdown"]
+            ],
+        )
+
+        updates["chart"] = chart.model_dump()
+
+    return updates
+
+
+@traced_agent("knowledge")
 async def knowledge_node(state: SupportState) -> dict:
     task = state["tasks"][state["task_index"]]
     result = await ask_knowledge_agent(task["instruction"])
@@ -68,11 +91,13 @@ async def knowledge_node(state: SupportState) -> dict:
     }
 
 
+@traced_agent("email")
 async def email_node(state: SupportState) -> dict:
     draft = await draft_email(
         user_request=state["user_request"],
         results=state["results"],
     )
+    draft = EmailDraft.model_validate(draft).model_copy(update={"to": None}).model_dump()
 
     return {
         "email_draft": draft,
@@ -103,6 +128,8 @@ def advance_node(state: SupportState) -> dict:
 
 
 def finalize_node(state: SupportState) -> dict:
+    if not state["tasks"]:
+        return {"status": "unsupported", "reply": "Bitte konkretisiere eine Anfrage zu Rückgaben, Firmenrichtlinien oder einem E-Mail-Entwurf."}
     sections = [
         f"**{item['agent'].title()} Agent**\n{item['reply']}"
         for item in state["results"]
@@ -135,7 +162,7 @@ def dispatch(state: SupportState) -> str:
 
 
 @lru_cache(maxsize=1)
-def get_workflow():
+def get_workflow(checkpointer):
     builder = StateGraph(SupportState)
 
     builder.add_node("planner", planner_node)
@@ -170,4 +197,4 @@ def get_workflow():
     builder.add_edge("advance", "router")
     builder.add_edge("finalize", END)
 
-    return builder.compile(checkpointer=InMemorySaver())
+    return builder.compile(checkpointer=checkpointer)

@@ -5,6 +5,8 @@ from langchain.agents.structured_output import ToolStrategy
 
 from app.llm import get_llm
 from app.schemas.workflow import EmailDraft
+from app.observability import callback_config
+from app.reliability import invoke_readonly
 
 
 @lru_cache(maxsize=1)
@@ -12,7 +14,7 @@ def get_email_agent():
     return create_agent(
         model=get_llm(),
         tools=[],
-        response_format=ToolStrategy(EmailDraft),
+        response_format=ToolStrategy(EmailDraft, handle_errors=False),
         system_prompt="""
 Du bist der Email Agent von SupportOps AI.
 
@@ -38,7 +40,7 @@ async def draft_email(
         for item in results
     )
 
-    result = await get_email_agent().ainvoke({
+    result = await invoke_readonly(lambda: get_email_agent().ainvoke({
         "messages": [{
             "role": "user",
             "content": (
@@ -47,7 +49,7 @@ async def draft_email(
                 f"{context or 'Keine zusätzlichen Daten vorhanden.'}"
             ),
         }]
-    })
+    }, config=callback_config()))
 
     structured = result["structured_response"]
     draft = EmailDraft.model_validate(structured)

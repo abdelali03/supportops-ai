@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,7 +18,7 @@ class OrderResponse(BaseModel):
 
 @router.get("/{order_id}", response_model=OrderResponse)
 def get_order(
-    order_id: int,
+    order_id: int = Path(ge=1),
     db: Session = Depends(get_db),
 ):
     statement = (

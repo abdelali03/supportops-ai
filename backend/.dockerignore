@@ -1,0 +1,10 @@
+# Also safe if the backend directory is used as a standalone context.
+.venv
+.env*
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+tests
+evaluations
+*.log

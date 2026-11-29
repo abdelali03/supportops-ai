@@ -36,16 +36,12 @@ async def ask_knowledge(request: KnowledgeRequest):
                 detail="Gemini API key is not configured",
             ) from exc
 
-        logger.exception("Knowledge Agent runtime error")
-
         raise HTTPException(
             status_code=502,
             detail="Knowledge Agent failed",
         ) from exc
 
     except Exception as exc:
-        logger.exception("Knowledge Agent failed")
-
         raise HTTPException(
             status_code=502,
             detail="Knowledge Agent is temporarily unavailable",

@@ -8,6 +8,9 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.rag.store import PROJECT_ROOT
 from app.tools.knowledge_tools import search_company_policies
+from app.observability import callback_config
+from app.llm import get_llm
+from app.reliability import invoke_readonly
 
 from dotenv import load_dotenv
 
@@ -21,15 +24,7 @@ def get_knowledge_agent():
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is missing")
 
-    model = ChatGoogleGenerativeAI(
-        model=os.getenv(
-            "GEMINI_MODEL",
-            "gemini-3.1-flash-lite",
-        ),
-        api_key=api_key,
-        temperature=0.1,
-        max_retries=1,
-    )
+    model = get_llm()
 
     return create_agent(
         model=model,
@@ -75,28 +70,33 @@ def message_to_text(content) -> str:
 async def ask_knowledge_agent(question: str) -> dict:
     agent = get_knowledge_agent()
 
-    result = await agent.ainvoke(
+    result = await invoke_readonly(lambda: agent.ainvoke(
         {
             "messages": [
                 {"role": "user", "content": question}
             ]
         },
-        config={"recursion_limit": 10},
-    )
+        config=callback_config(),
+    ))
 
     messages = result["messages"]
 
     tools_used = []
     sources = []
+    found_evidence = False
 
     for message in messages:
         if not isinstance(message, ToolMessage):
             continue
 
+        if message.name != "search_company_policies" or message.status == "error":
+            raise ValueError("Knowledge tool execution failed")
+
         tools_used.append(message.name or "unknown_tool")
 
         if message.name == "search_company_policies":
             payload = json.loads(message.content)
+            found_evidence = found_evidence or bool(payload.get("matches"))
 
             for match in payload.get("matches", []):
                 source = match["source"]
@@ -105,7 +105,7 @@ async def ask_knowledge_agent(question: str) -> dict:
                     sources.append(source)
 
     return {
-        "reply": message_to_text(messages[-1].content),
+        "reply": message_to_text(messages[-1].content) if found_evidence else "Es liegen keine ausreichenden Informationen in der Wissensbasis vor.",
         "mode": "knowledge_agent",
         "tools_used": tools_used,
         "sources": sources,

@@ -13,6 +13,7 @@ class SupportState(TypedDict, total=False):
     tools_used: list[str]
     sources: list[str]
 
+    chart: dict[str, Any] | None
     email_draft: dict[str, Any] | None
 
     status: str
