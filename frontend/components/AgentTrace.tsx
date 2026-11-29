@@ -47,7 +47,6 @@ export function AgentTrace({
 
       <details open className="text-xs text-slate-300" data-testid="workflow-trace">
         <summary className="cursor-pointer font-semibold">Ausführungstrace · {status}</summary>
-        <p className="mt-2 break-all text-slate-400">Thread: {threadId}</p>
         <p className="mt-2">Aktive Gesamtdauer: {(duration / 1000).toFixed(2)} s · Retries: {events.filter((event) => event.event_type === "retry_scheduled").length}
           {tokens > 0 ? ` · Tokens: ${tokens}` : " · Tokenverbrauch nicht verfügbar"}</p>
         {loading && <p role="status" className="mt-3">Trace wird geladen...</p>}

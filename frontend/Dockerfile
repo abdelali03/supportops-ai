@@ -6,8 +6,7 @@ RUN npm ci
 
 FROM deps AS builder
 COPY . .
-ENV NODE_ENV=production \
-    NEXT_PUBLIC_API_URL=/api
+ENV NODE_ENV=production
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runner

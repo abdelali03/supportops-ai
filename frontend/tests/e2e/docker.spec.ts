@@ -22,9 +22,8 @@ test("live agents, charts, RAG, durable approval/rejection and traces through Ng
   test.skip(process.env.DOCKER_LIVE_TESTS !== "1", "Opt-in real Gemini calls and backend restart");
   test.setTimeout(300000);
   await page.goto("/");
-  await page.getByLabel("API-Zugangstoken").fill(token!);
   await page.getByLabel("Neue Anfrage").fill("Analysiere die Rückgaben der letzten 30 Tage, prüfe die Rückgaberichtlinie und erstelle einen E-Mail-Bericht zur Freigabe.");
-  const firstResponse = page.waitForResponse((response) => response.url().endsWith("/api/workflow/run") && response.request().method() === "POST", { timeout: 210000 });
+  const firstResponse = page.waitForResponse((response) => response.url().endsWith("/ui-api/workflow/run") && response.request().method() === "POST", { timeout: 210000 });
   await page.getByRole("button", { name: "Workflow starten" }).click();
   const response = await firstResponse;
   expect(response.status(), "Live workflow must complete before UI checks").toBe(200);
@@ -57,10 +56,8 @@ test("live agents, charts, RAG, durable approval/rejection and traces through Ng
     expect(denied.status()).toBe(404);
   }
   for (const [thread, approved] of [[first.thread_id, true], [second.thread_id, false]] as const) {
+    await page.evaluate((id) => localStorage.setItem("supportops-last-workflow", id), thread);
     await page.reload();
-    await page.getByLabel("API-Zugangstoken").fill(token!);
-    await page.getByLabel("Workflow-ID wiederherstellen").fill(thread);
-    await page.getByRole("button", { name: "Workflow laden" }).click();
     await page.getByRole("button", { name: approved ? "Entwurf freigeben" : "Ablehnen", exact: true }).click();
     await expect(page.getByText(approved ? "Entwurf freigegeben. Keine E-Mail versendet." : "E-Mail-Entwurf abgelehnt.", { exact: true }).last()).toBeVisible();
     await expect(page.getByTestId("workflow-trace")).toContainText("approval_received");

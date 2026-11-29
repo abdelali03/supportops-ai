@@ -58,6 +58,9 @@ services:
   frontend:
     build:
       context: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+      API_TOKENS: ${API_TOKENS:?Set API_TOKENS in .env}
     networks: [app]
     restart: unless-stopped
     init: true

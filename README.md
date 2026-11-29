@@ -16,7 +16,7 @@ Use Docker Engine with the Compose plugin (Docker Desktop on Windows). For a new
 | `HTTP_PORT` | Local Nginx port, default `8080` |
 | `CORS_ORIGINS` | Explicit allowed origins, e.g. `["http://localhost:8080","http://127.0.0.1:8080"]` |
 
-`DATABASE_URL` remains available for Python running directly on the host. Inside Docker, the entrypoint derives it from `POSTGRES_*` with proper password escaping and the internal hostname `db`. The frontend image builds with the relative path `/api`; it contains no API token or Gemini key. `.env` files, local virtual environments and build artifacts are excluded from Docker contexts.
+`DATABASE_URL` remains available for Python running directly on the host. Inside Docker, the entrypoint derives it from `POSTGRES_*` with proper password escaping and the internal hostname `db`. The browser uses the relative path `/ui-api`; a Next.js server route forwards the supported workflow/readiness requests with the first configured `API_TOKENS` identity. Compose supplies this existing mapping to the frontend server at runtime; no token is included in browser JavaScript or entered in the UI. The direct `/api` backend routes still require bearer authentication. `.env` files, local virtual environments and build artifacts are excluded from Docker contexts.
 
 From the repository root:
 
@@ -25,7 +25,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Open **http://localhost:8080** and enter a bearer token from `API_TOKENS`. Existing authentication, workflow ownership, drafts, charts and traces remain in place. Service startup waits for health checks. The entrypoint creates the vector extension and missing business tables; FastAPI lifespan runs existing checkpoint/trace migrations. Both are additive/idempotent. It never drops tables, seeds business records or re-embeds documents automatically.
+Open **http://localhost:8080**, type an Anfrage and click **Workflow starten**. No token or workflow ID is requested. The most recent workflow is restored automatically in the same browser after reload. Existing authentication, workflow ownership, drafts, charts and traces remain in place. Service startup waits for health checks. The entrypoint creates the vector extension and missing business tables; FastAPI lifespan runs existing checkpoint/trace migrations. Both are additive/idempotent. It never drops tables, seeds business records or re-embeds documents automatically.
 
 The Compose project name remains `supportops-ai`, and the `postgres_data` volume key remains unchanged, preserving the existing `supportops-ai_postgres_data` volume. A fresh EC2 host needs its existing data restored separately; local Docker volumes are not automatically transferred to AWS. Changing `POSTGRES_*` does not rotate credentials inside an already initialized database.
 
@@ -49,6 +49,8 @@ docker compose down
 
 `down` removes containers/networks and retains the named data volume. **Do not use `down -v` or `docker volume prune` with data you want to keep.** Health checks report readiness; Compose restart policies restart exited processes, not merely unhealthy containers. Back up and test restoration of business records, RAG embeddings, checkpoints and traces before moving machines or changing PostgreSQL major versions. PostgreSQL remains on major version 17.
 
+The UI is a shared workspace using the first server-configured API identity: anyone with access to it can start workflows and use that identity. Keep access private/restricted and use HTTPS for deployment. For host development, set `BACKEND_URL` and the matching backend `API_TOKENS` mapping in `frontend/.env.local` (see `frontend/.env.example`); never use `NEXT_PUBLIC_*` for credentials.
+
 ### Local Docker checks
 
 Use a separate project and ignored environment file to keep tests away from existing data:
@@ -62,6 +64,8 @@ docker compose --project-name supportops-m10-test --env-file .env.docker-test ru
 The test environment needs its own credentials/tokens and an unused `HTTP_PORT` (e.g. `8088`). For browser checks from `frontend`, set `DOCKER_SMOKE_URL=http://127.0.0.1:8088` and `E2E_API_TOKEN` to that stack's bearer token, then run `npm run test:e2e`. Add `DOCKER_LIVE_TESTS=1` to run actual Gemini agents, RAG/chart checks and approval/rejection after a real backend container restart. This live test expects the demo return total of four, incurs provider calls, and must only target the disposable test project. Optional `E2E_OTHER_API_TOKEN` checks owner isolation after restart. `DOCKER_TEST_PROJECT` and `DOCKER_TEST_ENV_FILE` override the test project/environment file used for the restart.
 
 ### Manual Ubuntu EC2 deployment (next step; no AWS resources created)
+
+Frontend message IDs use the shared `frontend/lib/uuid.ts` utility. It prefers `crypto.randomUUID()` and falls back to cryptographically secure `crypto.getRandomValues()` with UUID v4 version/variant bits when `randomUUID` is unavailable (for example, when visiting an EC2 public IP over HTTP). This improves browser compatibility; it does **not** replace HTTPS or protect tokens and traffic over HTTP. Public deployments still require HTTPS as described below. Run UUID unit tests with `cd frontend && npm run test:unit`.
 
 1. Use an Ubuntu LTS instance with sufficient memory for the Next.js build and persistent disk for PostgreSQL. Install [Docker Engine and the Compose plugin using Docker's Ubuntu instructions](https://docs.docker.com/engine/install/ubuntu/). Transfer/clone the repository, configure `.env` on the instance and protect it with `chmod 600 .env`.
 2. Initially allow SSH only from your own IP in the [EC2 security group](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/creating-security-group.html). Leave ports 3000, 8000, 5432 and 8080 closed publicly. Start with `docker compose up -d --build`. For private review use `ssh -L 8080:127.0.0.1:8080 ubuntu@<ec2-host>` and browse localhost. There is no public plaintext application endpoint.
@@ -115,7 +119,7 @@ npm ci
 npm run dev
 ```
 
-Set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` as shown in its example. Enter your bearer token in the dashboard. It stays in browser memory and must be re-entered after reload. Keep the workflow ID to reload a draft after an application restart using **Workflow-ID wiederherstellen**.
+Set server-only `BACKEND_URL` and `API_TOKENS` in `frontend/.env.local` as shown in its example. Type your request and click **Workflow starten**. The browser handles workflow IDs internally and automatically restores the most recent workflow after reload.
 
 ## M9 architecture
 
@@ -217,13 +221,14 @@ In a frontend terminal:
 ```powershell
 npm ci
 npx playwright install chromium
-$env:NEXT_PUBLIC_API_URL='http://127.0.0.1:8001'
+$env:BACKEND_URL='http://127.0.0.1:8001'
+$env:API_TOKENS='{"e2e":"<same-random-test-token>"}'
 $env:E2E_API_TOKEN='<same-random-test-token>'
 npm run lint
 npm run build
 npm run test:e2e
 ```
 
-After E2E, rebuild with your usual `NEXT_PUBLIC_API_URL` before normal use. Browser tests cover charts, sources, actual tool traces, approval/rejection after graph restart and page reload, duplicate approval, failures, authentication and trace panel states. The last test intentionally stubs only the trace HTTP response to exercise empty/error states.
+For E2E, point the frontend server `BACKEND_URL` at the dedicated test backend and supply its matching `API_TOKENS` mapping. Browser tests cover charts, sources, actual tool traces, approval/rejection after graph restart and page reload, duplicate approval, failures, authentication and trace panel states. The last test intentionally stubs only the trace HTTP response to exercise empty/error states.
 
 The live workflow demo now requires `SUPPORTOPS_API_TOKEN`: `python -m scripts.workflow_live_demo` (or `--reject`). It makes real provider calls and remains separate from automated tests.

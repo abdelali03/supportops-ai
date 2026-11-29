@@ -6,7 +6,6 @@ test.skip(!token, "Set E2E_API_TOKEN and start the deterministic PostgreSQL E2E 
 
 async function open(page: Page) {
   await page.goto("/");
-  await page.getByLabel("API-Zugangstoken").fill(token!);
 }
 
 async function submit(page: Page, message: string) {
@@ -30,14 +29,10 @@ for (const approved of [true, false]) {
     await open(page);
     await submit(page, "Analysiere Rückgaben, prüfe Richtlinien und erstelle einen E-Mail-Bericht");
     await expect(page.getByRole("button", { name: "Entwurf freigeben", exact: true })).toBeVisible();
-    const threadText = await page.getByTestId("workflow-trace").getByText(/^Thread:/).innerText();
-    const thread = threadText.replace("Thread: ", "");
+    const thread = await page.evaluate(() => localStorage.getItem("supportops-last-workflow"));
     const restarted = await request.post(`${backend}/__test/restart`, { headers: { Authorization: `Bearer ${token}` } });
     expect(restarted.ok()).toBeTruthy();
     await page.reload();
-    await page.getByLabel("API-Zugangstoken").fill(token!);
-    await page.getByLabel("Workflow-ID wiederherstellen").fill(thread);
-    await page.getByRole("button", { name: "Workflow laden" }).click();
     await page.getByRole("button", { name: approved ? "Entwurf freigeben" : "Ablehnen", exact: true }).click();
     await expect(page.getByText(approved ? "Entwurf freigegeben. Keine E-Mail versendet." : "E-Mail-Entwurf abgelehnt.", { exact: true }).last()).toBeVisible();
     await expect(page.getByTestId("workflow-trace")).toContainText("approval_received");
